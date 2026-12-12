@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#5B2D9E">
+<title>21點牌序追蹤預測工具 V8.5 Web</title>
+<style>
+  :root {
+    --bg-main: #F3F1F8;
+    --bg-panel: #FFFFFF;
+    --bg-header: #5B2D9E;
+    --bg-input: #FBFBFF;
+    --border: #E6E2F0;
+    --border-focus: #7C3AED;
+    --accent: #7C3AED;
+    --accent-hover: #6D28D9;
+    --accent-light: #EDE9FE;
+    --text-primary: #1E1535;
+    --text-secondary: #756D91;
+    --text-white: #FFFFFF;
+    --gold: #F59E0B;
+    --green: #10B981;
+    --red: #EF4444;
+    --orange: #E67E22;
+    --blue-score: #3B82F6;
+    --yellow-score: #EAB308;
+    --green-score: #10B981;
+    --dealer-bg: #FFFBF0;
+    --dealer-header: #E67E22;
+    --dealer-border: #F59E0B;
+    --bj-glow: #FF6B35;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg-main);
+    color: var(--text-primary);
+    font-family: 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', -apple-system, sans-serif;
+    min-height: 100vh;
+    padding: 10px;
+    padding-bottom: 20px;
+  }
+  .app { max-width: 1100px; margin: 0 auto; }
+
+  /* 頂部統計卡 */
+  .topbar {
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    margin-bottom: 8px;
+  }
+  .stat-card {
+    background: var(--bg-panel); border: 1px solid var(--border);
+    border-radius: 10px; padding: 6px 10px;
+    display: flex; flex-wrap: wrap; gap: 2px; align-items: center;
+    box-shadow: 0 1px 4px rgba(100,80,150,.12);
+    flex: 1 1 auto;
+  }
+  .stat-item { display: flex; align-items: center; gap: 1px; }
+  .stat-name { color: var(--text-secondary); font-size: 11px; font-weight: bold; width: 14px; text-align: center; }
+  .stat-cnt { color: var(--text-primary); font-size: 12px; font-weight: bold; width: 22px; text-align: center; }
+  .stat-sep { color: var(--border); font-size: 11px; width: 12px; text-align: center; }
+  .stat-total { color: var(--accent); font-size: 13px; font-weight: bold; }
+
+  .find-card {
+    background: var(--bg-panel); border: 1px solid var(--border);
+    border-radius: 10px; padding: 5px 10px;
+    display: flex; gap: 6px; align-items: center;
+    box-shadow: 0 1px 4px rgba(100,80,150,.12);
+  }
+  .find-card label { color: var(--accent); font-size: 13px; font-weight: bold; }
+  .find-card input {
+    width: 110px; height: 30px; border: 1px solid var(--border); border-radius: 6px;
+    padding: 4px 8px; font-size: 14px; font-family: inherit; background: var(--bg-input);
+  }
+  .find-card .find-msg { color: var(--text-secondary); font-size: 12px; }
+
+  /* 牌序輸入 */
+  .seq-wrap {
+    background: var(--bg-panel); border: 1px solid var(--border); border-radius: 10px;
+    padding: 4px; margin-bottom: 8px; box-shadow: 0 2px 6px rgba(100,80,150,.15);
+  }
+  #seqInput {
+    width: 100%; min-height: 56px; max-height: 110px; resize: vertical;
+    border: none; outline: none; background: var(--bg-input); color: var(--text-primary);
+    font-size: 18px; font-family: monospace; padding: 10px 12px; border-radius: 8px;
+    letter-spacing: 1px; line-height: 1.5;
+  }
+
+  /* 面板 grid — 自適應：Banker 全寬頂部，Player 自動排多列 */
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+    gap: 5px;
+    margin-bottom: 8px;
+  }
+
+  .panel {
+    background: var(--bg-panel); border: 1px solid var(--border); border-radius: 10px;
+    box-shadow: 0 2px 5px rgba(100,80,150,.15); overflow: hidden;
+  }
+  .panel.dealer {
+    background: var(--dealer-bg); border: 2px solid var(--dealer-border);
+  }
+  .panel-title {
+    background: var(--bg-header); color: var(--text-white);
+    text-align: center; font-weight: bold; font-size: 11px;
+    padding: 3px 3px;
+  }
+  .panel.dealer .panel-title { background: var(--dealer-header); }
+  .panel-body { padding: 3px 4px 5px; text-align: center; }
+
+  .big-score { font-size: 30px; font-weight: bold; line-height: 1.05; }
+  @media (min-width: 720px) { .big-score { font-size: 52px; } }
+  .hand-cards { display: flex; flex-wrap: wrap; gap: 2px; justify-content: center; margin: 2px 0; min-height: 22px; }
+  .hand-card {
+    min-width: 22px; height: 30px; border: 1.5px solid #D8D2E8; border-radius: 5px;
+    background: linear-gradient(180deg, #FFFFFF, #F0EDE5);
+    color: var(--text-primary); font-size: 13px; font-weight: bold;
+    display: inline-flex; align-items: center; justify-content: center;
+    padding: 0 2px; white-space: nowrap;
+  }
+  @media (min-width: 720px) { .hand-card { min-width: 34px; height: 46px; font-size: 17px; } }
+  .status-text { font-size: 11px; font-weight: bold; min-height: 14px; }
+
+  .future-row { display: flex; gap: 3px; justify-content: center; margin: 3px 0; }
+  .future-btn {
+    min-width: 24px; height: 32px; border: 1px solid #D8D2E8; border-radius: 6px;
+    background: linear-gradient(180deg, #FFFFFF, #F0EDE5);
+    color: var(--text-primary); font-size: 13px; font-weight: bold;
+    cursor: pointer; font-family: inherit; flex: 1 1 0;
+  }
+  .future-btn:disabled { background: #E8E4F0; color: #B0A8C0; cursor: not-allowed; font-size: 11px; }
+  @media (min-width: 720px) { .future-btn { min-width: 44px; height: 58px; font-size: 20px; } }
+
+  .btn-row { display: flex; gap: 4px; justify-content: center; margin-top: 4px; }
+  .btn {
+    border: none; border-radius: 6px; cursor: pointer; font-family: inherit;
+    font-weight: bold; font-size: 11px; padding: 5px 8px; color: #fff;
+    background: var(--accent); user-select: none; line-height: 1;
+  }
+  @media (min-width: 720px) {
+    .btn { font-size: 13px; padding: 8px 14px; border-radius: 7px; }
+    .btn-row { gap: 8px; margin-top: 6px; }
+  }
+  .btn:active { transform: scale(.96); }
+  .btn.outline { background: transparent; color: var(--accent); border: 1.5px solid var(--accent); }
+  .btn.warn { background: var(--orange); }
+  .btn.danger { background: var(--red); }
+
+  /* 底部控制 */
+  .bottombar {
+    background: var(--bg-panel); border: 1px solid var(--border); border-radius: 11px;
+    padding: 10px 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    box-shadow: 0 -1px 6px rgba(100,80,150,.12); position: sticky; bottom: 6px;
+  }
+  .bottombar .lbl { color: var(--text-secondary); font-size: 13px; }
+  .bottombar input[type=number] {
+    width: 60px; height: 32px; border: 1px solid var(--border); border-radius: 6px;
+    font-size: 15px; font-weight: bold; text-align: center; font-family: inherit;
+  }
+  .spacer { flex: 1; }
+
+  /* 提示 toast */
+  #toast {
+    position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
+    background: #1E1535; color: #fff; padding: 10px 18px; border-radius: 8px;
+    font-size: 14px; z-index: 99; opacity: 0; transition: opacity .25s; pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- 頂部統計 + 找牌 -->
+  <div class="topbar">
+    <div class="stat-card" id="statCard"></div>
+    <div class="find-card">
+      <label>🔍 找牌</label>
+      <input id="findInput" placeholder="輸入數字" inputmode="numeric">
+      <button class="btn" id="findBtn" style="padding:6px 12px;font-size:12px;">查找</button>
+      <span class="find-msg" id="findMsg"></span>
+    </div>
+  </div>
+
+  <!-- 牌序輸入 -->
+  <div class="seq-wrap">
+    <textarea id="seqInput" placeholder="貼入牌序（每張牌一個數字：1=A, 0=10）"></textarea>
+  </div>
+
+  <!-- 面板 grid -->
+  <div class="grid" id="grid"></div>
+
+  <!-- 底部控制 -->
+  <div class="bottombar">
+    <span class="lbl">玩家人數</span>
+    <input type="number" id="playerCount" min="1" max="7" value="1">
+    <button class="btn outline" id="skipBtn">⏭ 跳過</button>
+    <span class="spacer"></span>
+    <button class="btn outline" id="undoBtn">↩ 撤銷</button>
+    <button class="btn" id="nextRoundBtn">▶ 下一輪</button>
+    <button class="btn danger" id="resetBtn">🔄 重置</button>
+  </div>
+</div>
+<div id="toast"></div>
+
+<script>
+(function(){
+  'use strict';
+
+  // ── 常量 ──
+  const CARD_DISPLAY = {'1':'A','2':'2','3':'3','4':'4','5':'5','6':'6','7':'7','8':'8','9':'9','0':'10'};
+  const CARD_VALUES  = {'1':1,'2':2,'3':3,'4':4,'5':5,'6':6,'7':7,'8':8,'9':9,'0':10};
+  const SUITS = ['♠','♥','♦','♣'];
+  const RED_SUITS = {'♥':1,'♦':1};
+  const SPLIT_COLORS = ['#EC4899','#8B5CF6','#06B6D4','#F97316','#84CC16','#EF4444'];
+  const SPLIT_LABELS = ['A','B','C','D','E','F'];
+
+  const BLUE='#3B82F6', YELLOW='#EAB308', GREEN='#10B981', CYAN='#06B6D4';
+  const BJ='#FF6B35', RED='#EF4444', ORANGE='#E67E22', ACCENT='#7C3AED';
+
+  // ── 狀態 ──
+  let seqText = '';
+  let currentIndex = 0;
+  let dealerHand = [];
+  let playerHands = [[]];
+  let numPlayers = 1;
+  let originalPlayerCount = 1;
+  let undoStack = [];
+  let splitWaiting = {};   // {pi:true}
+  let splitInfo = {};      // {pi:[color,label]}
+  let playerLabel = [1];   // 原始編號（分牌後不變）
+
+  // ── DOM ──
+  const seqInput = document.getElementById('seqInput');
+  const grid = document.getElementById('grid');
+  const statCard = document.getElementById('statCard');
+  const findInput = document.getElementById('findInput');
+  const findMsg = document.getElementById('findMsg');
+  const playerCount = document.getElementById('playerCount');
+
+  // ── 工具 ──
+  function cd(c){ return CARD_DISPLAY[c] || c; }
+  function hd(hand){ return hand.map(cd).join(' '); }
+  function hdSuit(hand){
+    return hand.map((c,i)=> cd(c) + SUITS[i % 4]).join(' ');
+  }
+  function getSeq(){ return seqInput.value.replace(/[^0-9]/g,''); }
+
+  function calculateScore(hand){
+    if(!hand || hand.length===0) return {total:0, soft:false, bust:false, bj:false};
+    let total=0, ace=0;
+    for(const c of hand){
+      const v = CARD_VALUES[c] || 0;
+      if(v===1){ ace++; total+=11; } else { total+=v; }
+    }
+    while(total>21 && ace>0){ total-=10; ace--; }
+    return { total, soft: ace>0 && total<=21, bust: total>21, bj: hand.length===2 && total===21 };
+  }
+  function scoreColor(total, bust, bj){
+    if(bj) return BJ;
+    if(bust) return RED;
+    if(total<=12) return BLUE;
+    if(total<=16) return YELLOW;
+    if(total<=20) return GREEN;
+    return CYAN;
+  }
+
+  function toast(msg){
+    const t = document.getElementById('toast');
+    t.textContent = msg; t.style.opacity = 1;
+    clearTimeout(t._h);
+    t._h = setTimeout(()=>{ t.style.opacity = 0; }, 1800);
+  }
+
+  // ── Snapshot（撤銷用）──
+  function snapshot(){
+    return {
+      seqText, currentIndex,
+      dealerHand: dealerHand.slice(),
+      playerHands: playerHands.map(h=>h.slice()),
+      numPlayers, originalPlayerCount,
+      splitWaiting: {...splitWaiting},
+      splitInfo: JSON.parse(JSON.stringify(splitInfo)),
+      playerLabel: playerLabel.slice(),
+    };
+  }
+  function restore(s){
+    seqText = s.seqText; currentIndex = s.currentIndex;
+    dealerHand = s.dealerHand.slice();
+    playerHands = s.playerHands.map(h=>h.slice());
+    numPlayers = s.numPlayers; originalPlayerCount = s.originalPlayerCount;
+    splitWaiting = {...s.splitWaiting};
+    splitInfo = JSON.parse(JSON.stringify(s.splitInfo));
+    playerLabel = s.playerLabel.slice();
+    seqInput.value = s.seqText;
+    playerCount.value = numPlayers;
+    rebuildGrid();
+    refreshAll();
+  }
+  function pushUndo(){
+    undoStack.push(snapshot());
+    if(undoStack.length > 200) undoStack = undoStack.slice(-200);
+  }
+
+  // ── 刪牌（發一張，刪一張，文字左移）──
+  function removeCharAt(charIndex){
+    let t = seqInput.value;
+    let dc = 0, rp = -1;
+    for(let i=0;i<t.length;i++){
+      const ch = t[i];
+      if(ch>='0' && ch<='9'){
+        if(dc === charIndex){ rp = i; break; }
+        dc++;
+      }
+    }
+    if(rp === -1) return;
+    seqInput.value = t.slice(0, rp) + t.slice(rp+1);
+  }
+
+  // ── 核心：發牌 ──
+  function onDirectHit(target, offset){
+    offset = offset || 0;
+    const seq = getSeq();
+    const dp = currentIndex + offset;
+    if(dp >= seq.length) { toast('牌序不足'); return; }
+    pushUndo();
+    const cc = seq[dp];
+    removeCharAt(dp);
+    if(dp < currentIndex) currentIndex--;
+    seqText = getSeq();
+    if(target === 'dealer'){
+      dealerHand.push(cc);
+    } else {
+      while(playerHands.length <= target) playerHands.push([]);
+      playerHands[target].push(cc);
+    }
+    clearFind();
+    refreshAll();
+  }
+
+  function onSkipCard(){
+    const seq = getSeq();
+    if(currentIndex >= seq.length){ toast('已到尾'); return; }
+    pushUndo();
+    currentIndex++;
+    refreshAll();
+  }
+
+  function onPlayerCountChange(val){
+    const nc = Math.max(1, Math.min(7, val));
+    playerCount.value = nc;
+    if(nc === numPlayers) return;
+    numPlayers = nc; originalPlayerCount = nc;
+    while(playerHands.length < nc) playerHands.push([]);
+    playerHands = playerHands.slice(0, nc);
+    let maxOld = playerLabel.length ? Math.max(...playerLabel) : 0;
+    while(playerLabel.length < nc){ maxOld++; playerLabel.push(maxOld); }
+    playerLabel = playerLabel.slice(0, nc);
+    for(const k of Object.keys(splitInfo)){ if(k >= nc) delete splitInfo[k]; }
+    for(const k of Object.keys(splitWaiting)){ if(k >= nc) delete splitWaiting[k]; }
+    rebuildGrid(); refreshAll();
+  }
+
+  function onSplit(pi){
+    if(pi >= playerHands.length) return;
+    const hand = playerHands[pi];
+    if(hand.length !== 2 || hand[0] !== hand[1]) return;
+    if((CARD_VALUES[hand[0]]||0) === 0){ toast('10 不能分牌'); return; }
+    const seq = getSeq();
+    if(currentIndex >= seq.length){ toast('牌序不足，無法分牌'); return; }
+    pushUndo();
+    const c1 = hand[0], c2 = hand[1];
+    const nc1 = seq[currentIndex];
+    removeCharAt(currentIndex);
+    seqText = getSeq();
+    playerHands[pi] = [c1, nc1];
+    playerHands.splice(pi+1, 0, [c2]);
+    splitWaiting = { [pi+1]: true };
+    const baseNum = playerLabel[pi];
+    playerLabel.splice(pi+1, 0, baseNum);
+    rebuildSplitLabels();
+    numPlayers = playerHands.length;
+    playerCount.value = numPlayers;
+    clearFind();
+    rebuildGrid(); refreshAll();
+  }
+
+  function rebuildSplitLabels(){
+    splitInfo = {};
+    const groups = {};
+    playerLabel.forEach((base, i)=>{
+      if(!groups[base]) groups[base] = [];
+      groups[base].push(i);
+    });
+    let colorIdx = 0;
+    for(const base of Object.keys(groups)){
+      const members = groups[base];
+      if(members.length < 2) continue;
+      members.forEach((si, k)=>{
+        const c = SPLIT_COLORS[(colorIdx + k) % SPLIT_COLORS.length];
+        const l = SPLIT_LABELS[k % SPLIT_LABELS.length];
+        splitInfo[si] = [c, l];
+      });
+      colorIdx += members.length;
+    }
+  }
+
+  function onBGroupDraw(pi){
+    if(pi >= playerHands.length) return;
+    if(!splitWaiting[pi]) return;
+    const seq = getSeq();
+    if(currentIndex >= seq.length){ toast('牌序不足'); return; }
+    pushUndo();
+    const cc = seq[currentIndex];
+    removeCharAt(currentIndex);
+    seqText = getSeq();
+    playerHands[pi].push(cc);
+    delete splitWaiting[pi];
+    clearFind();
+    refreshAll();
+  }
+
+  function onNextRound(){
+    const np = originalPlayerCount;
+    const seq = getSeq();
+    const need = (np + 1) * 2;
+    if(seq.length - currentIndex < need){ toast(`需要${need}張，僅剩${seq.length-currentIndex}張`); return; }
+    pushUndo();
+    dealerHand = [];
+    playerHands = Array.from({length: np}, ()=>[]);
+    splitWaiting = {}; splitInfo = {}; playerLabel = Array.from({length: np}, (_,i)=>i+1);
+    // 從原始序列賦值（發牌順序：每人先1張、莊家1張，再每人1張、莊家1張）
+    let di = currentIndex;
+    for(let r=0;r<2;r++){
+      for(let p=0;p<np;p++){ playerHands[p].push(seq[di]); di++; }
+      dealerHand.push(seq[di]); di++;
+    }
+    // 每刪一張文字左移，下一張自動滑到 current_index
+    for(let i=0;i<need;i++) removeCharAt(currentIndex);
+    seqText = getSeq();
+    if(numPlayers !== np){
+      numPlayers = np; playerCount.value = np;
+      playerHands = playerHands.slice(0, np);
+    }
+    clearFind();
+    rebuildGrid(); refreshAll();
+  }
+
+  function onUndo(){
+    if(!undoStack.length){ toast('沒有可撤銷的操作'); return; }
+    splitWaiting = {}; splitInfo = {}; playerLabel = [];
+    restore(undoStack.pop());
+    clearFind();
+  }
+
+  function onResetAll(){
+    const hasState = undoStack.length || dealerHand.length || playerHands.some(h=>h.length);
+    if(hasState && !confirm('確定要重置所有遊戲狀態嗎？')) return;
+    seqInput.value = '';
+    seqText = ''; currentIndex = 0;
+    dealerHand = []; playerHands = [[]];
+    splitWaiting = {}; splitInfo = {}; playerLabel = [1];
+    numPlayers = 1; originalPlayerCount = 1;
+    playerCount.value = 1;
+    undoStack = []; clearFind();
+    findInput.value = '';
+    rebuildGrid(); refreshAll();
+  }
+
+  // ── 找牌（旋轉剩餘牌，已發牌保持不動）──
+  function onFind(){
+    let query = findInput.value.trim().replace(/[^0-9]/g,'');
+    findInput.value = query;
+    if(!query){ setFindMsg('請輸入數字', ORANGE); return; }
+    const seq = getSeq();
+    if(!seq){ setFindMsg('請先輸入牌序', ORANGE); return; }
+    // 只喺「剩餘牌」（currentIndex 之後）搵
+    const remaining = seq.slice(currentIndex);
+    const pos = remaining.indexOf(query);
+    if(pos === -1){ setFindMsg(`剩餘牌中未找到「${query}」`, RED); return; }
+    pushUndo();
+    // 旋轉剩餘牌：搵到嘅 query 放最前
+    const newRemaining = remaining.slice(pos) + remaining.slice(0, pos);
+    // 重組全文 = 已發牌（不動）+ 新剩餘牌
+    const newSeq = seq.slice(0, currentIndex) + newRemaining;
+    seqInput.value = newSeq;
+    seqText = newSeq;
+    // currentIndex 不變（已發牌保持）
+    clearFind();
+    setFindMsg(`已找到「${query}」，已旋轉到下一張`, GREEN);
+    refreshAll();
+  }
+  function clearFind(){ findMsg.textContent = ''; }
+  function setFindMsg(t, c){ findMsg.textContent = t; findMsg.style.color = c; }
+
+  // ── 統計（只統計 currentIndex 之後的剩餘牌）──
+  function updateCardStats(){
+    const seq = getSeq();
+    const remaining = seq.slice(currentIndex);
+    const counts = {'1':0,'2':0,'3':0,'4':0,'5':0,'6':0,'7':0,'8':0,'9':0,'0':0};
+    for(const c of remaining){ if(c in counts) counts[c]++; }
+    let html = '';
+    const order = ['1','2','3','4','5','6','7','8','9','0'];
+    order.forEach((ch, idx)=>{
+      html += `<span class="stat-item"><span class="stat-name">${cd(ch)}</span><span class="stat-cnt">${counts[ch]}</span></span>`;
+      if(idx < order.length-1) html += `<span class="stat-sep">│</span>`;
+    });
+    html += `<span class="stat-sep">│</span><span class="stat-total">剩 ${remaining.length}</span>`;
+    statCard.innerHTML = html;
+  }
+
+  // ── 渲染面板 ──
+  function rebuildGrid(){
+    grid.innerHTML = '';
+    // 莊家
+    grid.appendChild(buildPanel('DEALER · 莊家', -1, true));
+    // 玩家
+    for(let i=0;i<numPlayers;i++){
+      grid.appendChild(buildPanel(i, i, false));
+    }
+  }
+
+  function buildPanel(key, pi, isDealer){
+    const panel = document.createElement('div');
+    panel.className = 'panel' + (isDealer ? ' dealer' : '');
+    const sinfo = splitInfo[pi];
+
+    let title = isDealer ? 'DEALER · 莊家' : `PLAYER ${playerLabel[pi] ?? (pi+1)}`;
+    if(sinfo) title = `${title} [${sinfo[1]}]`;
+
+    panel.innerHTML = `
+      <div class="panel-title">${title}</div>
+      <div class="panel-body">
+        <div class="big-score">--</div>
+        <div class="hand-cards"></div>
+        <div class="status-text"></div>
+        <div class="future-row">
+          <button class="future-btn" disabled>🂠</button>
+          <button class="future-btn" disabled>🂠</button>
+          <button class="future-btn" disabled>🂠</button>
+          <button class="future-btn" disabled>🂠</button>
+        </div>
+        <div class="btn-row">
+          <button class="btn hit-btn">拿下一張 →</button>
+          <button class="btn outline split-btn">分牌</button>
+        </div>
+      </div>
+    `;
+
+    // 分牌彩色邊框
+    if(sinfo){
+      panel.style.border = `3px solid ${sinfo[0]}`;
+      panel.style.background = '#FFFFFF';
+    }
+
+    const hitBtn = panel.querySelector('.hit-btn');
+    const splitBtn = panel.querySelector('.split-btn');
+
+    hitBtn.addEventListener('click', ()=>{
+      if(splitWaiting[pi]){ onBGroupDraw(pi); }
+      else { onDirectHit(isDealer ? 'dealer' : pi, 0); }
+    });
+    splitBtn.addEventListener('click', ()=>{ onSplit(pi); });
+
+    // 預測牌按鈕點擊 = 直接發牌
+    panel.querySelectorAll('.future-btn').forEach((btn, idx)=>{
+      btn.addEventListener('click', ()=>{ onDirectHit(isDealer ? 'dealer' : pi, idx); });
+    });
+
+    // 儲存引用，refresh 用
+    panel._key = { key, pi, isDealer };
+    return panel;
+  }
+
+  // ── 自適應布局：令 Banker + N Player 一屏顯示 ──
+  function fitLayout(){
+    const np = Math.max(1, numPlayers);
+    const vw = window.innerWidth;
+    // 總 panel 數 = Banker + N Player（Banker 都排喺 grid 入面）
+    const total = np + 1;
+    let cols = Math.max(2, Math.floor((vw - 16) / 88));
+    cols = Math.min(cols, total);   // 唔超過總 panel 數
+    grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+  }
+
+  // ── 刷新 ──
+  function refreshAll(){
+    fitLayout();
+    updateCardStats();
+    updateFutureButtons();
+    updateHandDisplay();
+    document.getElementById('undoBtn').textContent = undoStack.length ? `↩ 撤銷(${undoStack.length})` : '↩ 撤銷';
+  }
+
+  function updateFutureButtons(){
+    const seq = getSeq();
+    const idx = currentIndex;
+    const future = [];
+    for(let i=0;i<4;i++){ future.push(idx+i < seq.length ? seq[idx+i] : null); }
+    const panels = grid.querySelectorAll('.panel');
+    panels.forEach(panel=>{
+      const btns = panel.querySelectorAll('.future-btn');
+      btns.forEach((btn, i)=>{
+        const c = future[i];
+        if(c !== null){
+          const suit = SUITS[(idx+i) % 4];
+          const isRed = RED_SUITS[suit];
+          btn.textContent = cd(c) + suit;
+          btn.disabled = false;
+          btn.style.color = isRed ? '#C62828' : '#1A1A2E';
+        } else {
+          btn.textContent = '🂠';
+          btn.disabled = true;
+        }
+      });
+    });
+  }
+
+  function updateHandDisplay(){
+    const panels = grid.querySelectorAll('.panel');
+    panels.forEach(panel=>{
+      const { key, pi, isDealer } = panel._key;
+      const hand = isDealer ? dealerHand : (playerHands[pi] || []);
+      const big = panel.querySelector('.big-score');
+      const handCards = panel.querySelector('.hand-cards');
+      const status = panel.querySelector('.status-text');
+      const hitBtn = panel.querySelector('.hit-btn');
+      const splitBtn = panel.querySelector('.split-btn');
+      const sinfo = splitInfo[pi];
+      const splitColor = sinfo ? sinfo[0] : null;
+
+      // 渲染手牌卡牌
+      handCards.innerHTML = '';
+      hand.forEach((c, idx)=>{
+        const suit = SUITS[idx % 4];
+        const isRed = RED_SUITS[suit];
+        const div = document.createElement('span');
+        div.className = 'hand-card';
+        div.textContent = cd(c) + suit;
+        div.style.color = isRed ? '#C62828' : '#1A1A2E';
+        handCards.appendChild(div);
+      });
+
+      if(hand.length){
+        const sc = calculateScore(hand);
+        const isWaiting = !!splitWaiting[pi];
+
+        big.textContent = String(sc.total);
+
+        if(isWaiting){
+          big.style.color = ACCENT;
+          status.textContent = '⏳ 等待A組完成...';
+          status.style.color = ORANGE;
+          hitBtn.textContent = 'A完成 → 拿第二張';
+          hitBtn.style.background = ORANGE;
+          splitBtn.disabled = true;
+          return;
+        }
+
+        let st = sc.bj ? '🃏 BLACKJACK! 🃏' : (sc.bust ? '💥 爆牌!' : (sc.soft ? '(軟)' : ''));
+        let stc = sc.bj ? BJ : (sc.bust ? RED : (sc.soft ? ORANGE : ACCENT));
+        const canSplit = (hand.length===2 && hand[0]===hand[1] && (CARD_VALUES[hand[0]]||0)!==0 && !sc.bj);
+
+        big.style.color = scoreColor(sc.total, sc.bust, sc.bj);
+        status.textContent = st;
+        status.style.color = stc;
+        hitBtn.textContent = '拿下一張 →';
+        hitBtn.style.background = ACCENT;
+        splitBtn.disabled = !canSplit;
+        if(sc.bj){ panel.style.border = '3px solid ' + BJ; }
+        else if(splitColor){ panel.style.border = '3px solid ' + splitColor; }
+        else if(isDealer){ panel.style.border = '2px solid #F59E0B'; }
+        else { panel.style.border = '1px solid #E6E2F0'; }
+      } else {
+        big.textContent = '--';
+        big.style.color = '#1E1535';
+        status.textContent = '';
+        hitBtn.textContent = '拿下一張 →';
+        hitBtn.style.background = ACCENT;
+        splitBtn.disabled = true;
+      }
+    });
+  }
+
+  // ── 事件綁定 ──
+  seqInput.addEventListener('input', ()=>{
+    const t = seqInput.value;
+    const clean = t.replace(/[^0-9\n]/g,'');
+    if(clean !== t){
+      const pos = seqInput.selectionStart;
+      const beforeClean = t.slice(0, pos).replace(/[^0-9\n]/g,'');
+      seqInput.value = clean;
+      const np = Math.min(beforeClean.length, clean.length);
+      seqInput.setSelectionRange(np, np);
+    }
+    seqText = getSeq();
+    refreshAll();
+  });
+
+  // 用游標位置推算 currentIndex（點擊/移動游標時）
+  seqInput.addEventListener('keyup', updateIndexFromCursor);
+  seqInput.addEventListener('click', updateIndexFromCursor);
+  function updateIndexFromCursor(){
+    const pos = seqInput.selectionStart;
+    const before = seqInput.value.slice(0, pos);
+    currentIndex = (before.match(/[0-9]/g) || []).length;
+    seqText = getSeq();
+    refreshAll();
+  }
+
+  document.getElementById('findBtn').addEventListener('click', onFind);
+  findInput.addEventListener('keydown', (e)=>{ if(e.key==='Enter') onFind(); });
+  document.getElementById('skipBtn').addEventListener('click', onSkipCard);
+  document.getElementById('undoBtn').addEventListener('click', onUndo);
+  document.getElementById('nextRoundBtn').addEventListener('click', onNextRound);
+  document.getElementById('resetBtn').addEventListener('click', onResetAll);
+  playerCount.addEventListener('change', (e)=>{ onPlayerCountChange(parseInt(e.target.value)||1); });
+
+  // ── 初始化 ──
+  window.addEventListener('resize', fitLayout);
+  rebuildGrid();
+  refreshAll();
+})();
+</script>
+</body>
+</html>
